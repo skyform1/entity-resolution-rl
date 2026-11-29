@@ -49,14 +49,14 @@ def load_deepmatcher(folder: str, dataset: str, split: str):
     from .schema import Pair, Record
 
     def table(fn):
-        with open(os.path.join(folder, fn), encoding="utf-8", errors="replace") as f:
+        with open(os.path.join(folder, fn), encoding="utf-8-sig", errors="replace") as f:
             return {row["id"]: row for row in csv.DictReader(f)}
 
     a, b = table("tableA.csv"), table("tableB.csv")
     pairs = []
-    with open(os.path.join(folder, f"{split}.csv"), encoding="utf-8") as f:
+    with open(os.path.join(folder, f"{split}.csv"), encoding="utf-8-sig") as f:
         for row in csv.DictReader(f):
-            la, rb = a[row["ltable_id"]], b[row["rtable_id"]]
+            la, rb = dict(a[row["ltable_id"]]), dict(b[row["rtable_id"]])  # copy: rows are reused across pairs
             pairs.append(
                 Pair(
                     left=Record(id=la.pop("id"), fields=la, source=f"{dataset}:A"),
