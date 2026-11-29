@@ -1,0 +1,18 @@
+[project]
+name = "entity-resolution-gym"
+version = "0.1.0"
+description = "Small open models trained with verifiable-reward RL for entity resolution, benchmarked against frontier models on accuracy, robustness and cost."
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26", "pyyaml>=6"]
+
+[project.optional-dependencies]
+train = ["unsloth", "trl>=0.15", "datasets", "transformers", "peft", "bitsandbytes"]
+eval = ["openai>=1.0", "sentence-transformers"]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

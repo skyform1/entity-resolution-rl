@@ -1,0 +1,36 @@
+# Free-tier defaults: one 16 GB GPU (Kaggle T4 / P100, Colab T4).
+seed: 42
+
+data:
+  train: data/processed/train.jsonl
+  valid: data/processed/valid.jsonl
+  test: data/processed/test.jsonl
+
+model:
+  base: unsloth/Qwen2.5-1.5B-Instruct   # step up to a 3B model once the pipeline works end to end
+  max_seq_len: 1024
+  lora_r: 16
+  lora_alpha: 32
+
+sft:
+  output_dir: checkpoints/sft
+  batch_size: 4
+  grad_accum: 4
+  lr: 2.0e-4
+  epochs: 1
+  limit: 6000          # keep a run inside one free session (~2-3h on a T4); raise later
+  resume: false
+
+grpo:
+  init_from: checkpoints/sft/final
+  output_dir: checkpoints/grpo
+  batch_size: 4
+  grad_accum: 2
+  num_generations: 4   # group size; 4 fits a T4, 8 is better if you rent
+  max_completion_len: 256
+  max_steps: 400
+  lr: 5.0e-6
+  kl_beta: 0.04
+  injection_frac: 0.1
+  limit: 3000
+  resume: false
