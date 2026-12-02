@@ -29,9 +29,11 @@ def main() -> None:
     cfg = yaml.safe_load(open(args.config))
     m, s = cfg["model"], cfg["sft"]
 
+    from unsloth import FastLanguageModel  # must be imported before trl/transformers
+    import torch
     from datasets import Dataset
     from trl import SFTConfig, SFTTrainer
-    from unsloth import FastLanguageModel
+    bf16 = torch.cuda.get_device_capability()[0] >= 8  # T4/P100 lack bf16 -> fp16
 
     model, tok = FastLanguageModel.from_pretrained(
         m["base"], max_seq_length=m["max_seq_len"], load_in_4bit=True
@@ -48,7 +50,7 @@ def main() -> None:
         args=SFTConfig(
             output_dir=s["output_dir"], per_device_train_batch_size=s["batch_size"],
             gradient_accumulation_steps=s["grad_accum"], learning_rate=s["lr"], num_train_epochs=s["epochs"],
-            logging_steps=10, save_steps=200, save_total_limit=2, seed=cfg["seed"], report_to="none",
+            logging_steps=10, save_steps=200, save_total_limit=2, seed=cfg["seed"], report_to="none", bf16=bf16, fp16=not bf16,
         ),
     )
     trainer.train(resume_from_checkpoint=s.get("resume", False) or None)  # free GPUs disconnect: resume
