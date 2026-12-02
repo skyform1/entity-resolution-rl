@@ -35,16 +35,29 @@ class RuleBackend:
 
 
 class OpenAIBackend:
-    def __init__(self, model: str, base_url: str | None = None, api_key: str | None = None, max_tokens: int = 400):
+    """Free tiers rate-limit: `sleep` spaces calls out and 429s/5xx are retried with backoff."""
+
+    def __init__(self, model: str, base_url: str | None = None, api_key: str | None = None,
+                 max_tokens: int = 2000, sleep: float = 0.0, retries: int = 6):
         from openai import OpenAI  # pip install openai
 
         self.client = OpenAI(base_url=base_url, api_key=api_key or os.getenv("OPENAI_API_KEY", "none"))
-        self.model, self.max_tokens = model, max_tokens
+        self.model, self.max_tokens, self.sleep, self.retries = model, max_tokens, sleep, retries
 
     def predict(self, p: Pair) -> tuple[str, dict]:
-        r = self.client.chat.completions.create(
-            model=self.model, messages=build_prompt(p), max_tokens=self.max_tokens, temperature=0
-        )
+        for attempt in range(self.retries):
+            try:
+                r = self.client.chat.completions.create(
+                    model=self.model, messages=build_prompt(p), max_tokens=self.max_tokens, temperature=0
+                )
+                break
+            except Exception as e:  # rate limit or transient server error
+                if attempt == self.retries - 1:
+                    print(f"[give up] {p.uid}: {e}")
+                    return "", {"tokens_in": 0, "tokens_out": 0}
+                time.sleep(min(60, 5 * 2 ** attempt))
+        if self.sleep:
+            time.sleep(self.sleep)
         u = r.usage
         return r.choices[0].message.content, {
             "tokens_in": getattr(u, "prompt_tokens", 0), "tokens_out": getattr(u, "completion_tokens", 0)
@@ -72,7 +85,7 @@ def make_backend(args):
     if args.backend == "rule":
         return RuleBackend()
     if args.backend == "openai":
-        return OpenAIBackend(args.model, args.base_url)
+        return OpenAIBackend(args.model, args.base_url, sleep=args.sleep)
     if args.backend == "hf":
         return HFBackend(args.model)
     raise ValueError(args.backend)
@@ -82,8 +95,10 @@ def make_backend(args):
 def evaluate(pairs: list[Pair], backend, limit: int | None = None) -> dict:
     rows = []
     t0 = time.time()
-    for p in pairs[:limit]:
+    for i, p in enumerate(pairs[:limit]):
         text, usage = backend.predict(p)
+        if (i + 1) % 25 == 0:
+            print(f"  ...{i + 1} done", flush=True)
         parsed = parse_output(text)
         pred = int(parsed["match"]) if parsed else 0  # malformed = predicted "no match", counted below
         conf = parsed["confidence"] if parsed else 0.5
@@ -117,6 +132,7 @@ def main() -> None:
     ap.add_argument("--model")
     ap.add_argument("--base-url")
     ap.add_argument("--limit", type=int)
+    ap.add_argument("--sleep", type=float, default=0.0, help="seconds between API calls (free-tier rate limits)")
     ap.add_argument("--out", default="results/run.json")
     args = ap.parse_args()
 
